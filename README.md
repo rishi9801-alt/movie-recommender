@@ -1,115 +1,37 @@
-<<<<<<< HEAD
-# 🎬 Movie Recommendation System
+# CineMatch — Movie Recommender
 
-A content-based movie recommendation system built using Machine Learning and Streamlit that suggests similar movies based on user selection.
+A content-based movie recommender using CountVectorizer + cosine-neighbour search, with an optional TMDB catalogue expansion and poster enrichment.
 
----
+## 1. Keep your existing data
+Keep the original files at `data/movies.csv` and `data/credits.csv`. Do not delete `embeddings.pkl` or other backups until the new app has been tested; this version trains its own `artifacts/recommender.pkl`.
 
-## 🚀 Features
-
-- Recommend movies based on similarity
-- Uses content-based filtering (NLP)
-- Clean and interactive UI using Streamlit
-- Fast recommendations using precomputed similarity matrix
-
----
-
-## 🧠 How It Works
-
-- Extracts important features like:
-  - Genre
-  - Keywords
-  - Cast
-  - Overview
-- Combines them into a single text (tags)
-- Converts text into vectors using **CountVectorizer**
-- Calculates similarity using **Cosine Similarity**
-- Recommends top 5 similar movies
-
----
-
-## 🛠️ Tech Stack
-
-- Python
-- Pandas
-- Scikit-learn
-- Streamlit
-
----
-
-## 📂 Project Structure
-movie-recommender/
-│
-├── data/
-├── src/
-├── app/
-├── artifacts/
-├── requirements.txt
-└── README.md
-
-## ▶️ Run Locally
-
-### 1. Clone the repository
-
+## 2. Install
 ```bash
-git clone https://github.com/ris/movie-rechi9801-altommender.git
-cd movie-recommender
-⚠️ Note: Run `python src/model.py` to generate model files before running the app.
-=======
-# 🎬 Movie Recommendation System
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# Windows CMD: .venv\Scripts\activate.bat
+pip install -r requirements.txt
+```
 
-A content-based movie recommendation system built using Machine Learning and Streamlit that suggests similar movies based on user selection.
+## 3. Configure TMDB (for posters + larger catalogue)
+Create a TMDB account and request an API Read Access Token in account API settings. Create `.streamlit/secrets.toml` from `.streamlit/secrets.toml.example` and paste the token. Do not commit this file to GitHub. The app can still run without a token, but posters and catalogue syncing will be unavailable.
 
----
-
-## 🚀 Features
-
-- Recommend movies based on similarity
-- Uses content-based filtering (NLP)
-- Clean and interactive UI using Streamlit
-- Fast recommendations using precomputed similarity matrix
-
----
-
-## 🧠 How It Works
-
-- Extracts important features like:
-  - Genre
-  - Keywords
-  - Cast
-  - Overview
-- Combines them into a single text (tags)
-- Converts text into vectors using **CountVectorizer**
-- Calculates similarity using **Cosine Similarity**
-- Recommends top 5 similar movies
-
----
-
-## 🛠️ Tech Stack
-
-- Python
-- Pandas
-- Scikit-learn
-- Streamlit
-
----
-
-## 📂 Project Structure
-movie-recommender/
-│
-├── data/
-├── src/
-├── app/
-├── artifacts/
-├── requirements.txt
-└── README.md
-
-## ▶️ Run Locally
-
-### 1. Clone the repository
-
+## 4. Expand catalogue (optional but recommended)
 ```bash
-git clone https://github.com/ris/movie-rechi9801-altommender.git
-cd movie-recommender
-⚠️ Note: Run `python src/model.py` to generate model files before running the app.
->>>>>>> 8e7a4f7f8d27fd09975f26a21c6dece6d436772d
+python -m src.sync_catalogue
+```
+This fetches a starter set of popular titles with original languages Hindi, English, Tamil, Telugu, Malayalam and Kannada into `data/tmdb_catalogue.csv`. Edit `pages_per_language` in `src/sync_catalogue.py` to fetch more pages (20 titles/page). Re-running replaces the generated TMDB CSV.
+
+Important: this labels a film by its **original language**. It does not prove that Hindi audio dubbing exists. Do not label a Tamil/Telugu/English film as Hindi-dubbed unless you verify that audio track from a trusted provider/source.
+
+## 5. Train and run
+```bash
+python -m src.model
+streamlit run app/app.py
+```
+
+## 6. Push to GitHub safely
+Never upload `.streamlit/secrets.toml`, your API token, `.venv`, or large generated pickle files. Keep `data/tmdb_catalogue.csv` optional; it can be regenerated.
+
+## TMDB attribution
+This product uses the TMDB API but is not endorsed or certified by TMDB. See https://developer.themoviedb.org/docs/authentication-application
