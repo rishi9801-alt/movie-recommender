@@ -15,13 +15,18 @@ from src.model_v2 import MODEL_PATH
 from src.model import MODEL_PATH as MOOD_MODEL_PATH
 from src.recommend import recommend_by_mood
 from src.tmdb import get_poster_path, get_movie_details, get_trailer_url
-
+from src.search_engine import search_movies
+from watch import render_watch_page
+from admin import render_admin_page
 st.set_page_config(
     page_title="CineMatch | Movie Recommender",
     page_icon="🎬",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
+
+if "current_page" not in st.session_state:
+    st.session_state.current_page = "Home"
 
 
 st.markdown("""
@@ -77,19 +82,34 @@ html, body, [class*="css"] {
     color: #ffffff;
 }
 
+div[data-testid="stImage"] {
+    overflow: hidden;
+    border-radius: 14px;
+}
+
+div[data-testid="stImage"] img {
+    border-radius: 14px;
+    transition: transform 0.3s ease;
+}
+
+div[data-testid="stImage"]:hover img {
+    transform: scale(1.035);
+}
+
 .movie-title {
     font-size: 16px;
-    font-weight: 700;
-    color: white;
+    font-weight: 750;
+    color: #ffffff;
     min-height: 42px;
-    margin-top: 10px;
+    margin-top: 12px;
+    line-height: 1.4;
 }
 
 .movie-score {
     color: #ff6680;
     font-size: 13px;
-    font-weight: 600;
-    margin-bottom: 8px;
+    font-weight: 650;
+    margin-bottom: 5px;
 }
 
 div[data-testid="stImage"] img {
@@ -113,10 +133,23 @@ div[data-testid="stImage"] img {
 }
 
 .stTextInput input {
-    background: #141c2e;
-    color: white;
-    border: 1px solid #35415d;
-    border-radius: 10px;
+    background: #141c2e !important;
+    color: #ffffff !important;
+    border: 1px solid #3b4968 !important;
+    border-radius: 12px !important;
+    min-height: 48px;
+    padding: 0 16px;
+    font-size: 15px;
+    transition: all 0.2s ease;
+}
+
+.stTextInput input:focus {
+    border-color: #ff4568 !important;
+    box-shadow: 0 0 0 2px rgba(255, 69, 104, 0.15) !important;
+}
+
+.stTextInput input::placeholder {
+    color: #8490a8 !important;
 }
 
 div[data-testid="stAlert"] {
@@ -208,7 +241,13 @@ div[data-testid="stAlert"] {
 div[data-testid="stVerticalBlock"] .mood-card {
     cursor: default;
 }
+header[data-testid="stHeader"] {
+    display: none;
+}
 
+div[data-testid="stToolbar"] {
+    display: none;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -227,7 +266,7 @@ def load_bundle():
 def load_mood_bundle():
     with open(MOOD_MODEL_PATH, "rb") as file:
         return pickle.load(file)
-    
+
 try:
     bundle = load_bundle()
     movies = bundle["movies"]
@@ -245,6 +284,23 @@ if "recommendations" not in st.session_state:
 if "scroll_to_top" not in st.session_state:
     st.session_state.scroll_to_top = False
 
+if "current_page" not in st.session_state:
+    st.session_state.current_page = "Home"
+
+if st.session_state.current_page == "Watch":
+    watch_movie = st.session_state.get("selected_catalogue_item")
+
+    if not watch_movie:
+        watch_movie = {
+            "title": "Select a movie from Home first"
+        }
+
+    render_watch_page(watch_movie)
+    st.stop()
+
+if st.session_state.current_page == "Admin":
+    render_admin_page()
+    st.stop()
 
 st.markdown("""
 <div class="hero">
@@ -254,8 +310,78 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+if st.button("🔐 Admin Dashboard"):
+    st.session_state.current_page = "Admin"
+    st.rerun()
 
 from difflib import get_close_matches
+
+st.markdown(
+    '<div class="section-title">🎬 Discover Movies</div>',
+    unsafe_allow_html=True,
+)
+
+
+movie_titles = sorted(
+    movies["title"].dropna().astype(str).unique().tolist()
+)
+from difflib import get_close_matches
+
+def search_movie_titles(searchterm):
+    if not searchterm or not searchterm.strip():
+        return []
+
+    query = searchterm.strip()
+
+    results = search_movies(query, limit=20)
+
+    suggestions = [
+        f"{item['title']} — {item.get('year', '')} · {item.get('media_type', 'movie').upper()}"
+        for item in results
+    ]
+
+    # If normal search gives no useful result, try spelling correction.
+    if not suggestions:
+        corrected = get_close_matches(
+            query.casefold(),
+            [title.casefold() for title in movie_titles],
+            n=5,
+            cutoff=0.55,
+        )
+
+        for corrected_title in corrected:
+            original_title = next(
+                title for title in movie_titles
+                if title.casefold() == corrected_title
+            )
+            suggestions.append(original_title)
+
+    return suggestions
+
+def submit_movie_search(value):
+    st.session_state["movie_search_submit"] = value
+
+
+search_col, button_col = st.columns([5, 1])
+
+with search_col:
+    selected_title = st_searchbox(
+        search_function=search_movie_titles,
+        placeholder="Search for a movie...",
+        label=None,
+        key="movie_search_box",
+        default_use_searchterm=True,
+        submit_function=submit_movie_search,
+        clear_on_submit=False,
+        edit_after_submit="option",
+    )
+
+with button_col:
+    find_movie = st.button(
+        "Find Movies",
+        type="primary",
+        use_container_width=True,
+    )
 
 st.markdown(
     '<div class="mood-heading">🎬 What Are You In The Mood For?</div>'
@@ -335,86 +461,21 @@ for row_start in range(0, len(moods), 3):
                 key=f"mood_button_{mood['key']}",
                 use_container_width=True,
             ):
-                st.success(f"Button clicked: {mood['name']}")
+
 
                 try:
                     st.session_state.selected_mood = mood["name"]
                     st.session_state.selected_movie = None
+                    st.session_state.selected_catalogue_item = None
                     st.session_state.recommendations = recommend_by_mood(
                         mood["name"],
                         load_mood_bundle(),
                         n_recommendations=8,
-                    )   
+                    )
                     st.rerun()
 
                 except Exception as error:
                     st.error(f"Mood recommendation error: {error}")
-
-
-st.markdown(
-    '<div class="section-title">🎬 Discover Movies</div>',
-    unsafe_allow_html=True,
-)
-
-movie_titles = sorted(
-    movies["title"].dropna().astype(str).unique().tolist()
-)
-
-
-def search_movie_titles(searchterm: str):
-    if not searchterm:
-        return []
-
-    query = searchterm.strip().lower()
-
-    starts_with = [
-        title for title in movie_titles
-        if title.lower().startswith(query)
-    ]
-
-    contains = [
-        title for title in movie_titles
-        if query in title.lower()
-        and title not in starts_with
-    ]
-
-    suggestions = starts_with + contains
-
-    if not suggestions:
-        suggestions = get_close_matches(
-            searchterm,
-            movie_titles,
-            n=10,
-            cutoff=0.4,
-        )
-
-    return suggestions[:20]
-
-
-def submit_movie_search(value):
-    st.session_state["movie_search_submit"] = value
-
-
-search_col, button_col = st.columns([5, 1])
-
-with search_col:
-    selected_title = st_searchbox(
-        search_function=search_movie_titles,
-        placeholder="Search for a movie...",
-        label=None,
-        key="movie_search_box",
-        default_use_searchterm=True,
-        submit_function=submit_movie_search,
-        clear_on_submit=False,
-        edit_after_submit="option",
-    )
-
-with button_col:
-    find_movie = st.button(
-        "Find Movies",
-        type="primary",
-        use_container_width=True,
-    )
 
 
 search_request = st.session_state.pop(
@@ -427,50 +488,60 @@ if find_movie:
 
 if search_request:
     try:
-        matched_titles = get_close_matches(
-            str(search_request),
-            movie_titles,
-            n=1,
-            cutoff=0.5,
+        query_title = str(search_request).split(" — ", 1)[0].strip()
+
+        results = search_movies(query_title, limit=20)
+
+        selected_item = next(
+            (
+                item for item in results
+                if item.get("title", "").casefold()
+                == query_title.casefold()
+            ),
+            results[0] if results else None,
         )
 
-        if not matched_titles:
-            st.warning("Movie not found. Try another title.")
+        if not selected_item:
+            st.warning("Title not found. Try another title.")
 
         else:
-            final_title = matched_titles[0]
+            st.session_state.selected_catalogue_item = selected_item
+            st.session_state.selected_movie = selected_item["title"]
 
-            st.session_state.selected_movie = final_title
-            st.session_state.recommendations = recommend(
-                final_title,
-                bundle,
-                n_recommendations=8,
-            )
+            media_type = selected_item.get("media_type", "movie")
+
+            matched_titles = [
+                title for title in movie_titles
+                if title.casefold() == selected_item["title"].casefold()
+            ]
+
+            if media_type == "movie" and matched_titles:
+                st.session_state.recommendations = recommend(
+                    matched_titles[0],
+                    bundle,
+                    n_recommendations=8,
+                )
+            else:
+                st.session_state.recommendations = None
 
             st.session_state.scroll_to_top = True
             st.rerun()
 
     except Exception as error:
-        st.error(f"Recommendation error: {error}")
+        st.error(f"Search error: {error}")
         st.session_state.recommendations = None
 
 
+if st.session_state.get("selected_catalogue_item"):
+    movie = st.session_state.get("selected_catalogue_item")
 
-if st.session_state.selected_movie:
-    selected_rows = movies[
-        movies["title"].astype(str)
-        == st.session_state.selected_movie
-    ]
+    details = get_movie_details(movie)
+    trailer_url = get_trailer_url(movie)
 
-    if not selected_rows.empty:
-        movie = selected_rows.iloc[0].to_dict()
-        details = get_movie_details(movie)
-        trailer_url = get_trailer_url(movie)
-
-        st.markdown(
-            '<div id="selected_movie_section"></div>',
-            unsafe_allow_html=True,
-        )
+    st.markdown(
+        '<div id="selected_movie_section"></div>',
+        unsafe_allow_html=True,
+    )
 
 
     if st.session_state.scroll_to_top:
@@ -510,64 +581,77 @@ if st.session_state.selected_movie:
 
         st.session_state.scroll_to_top = False
 
-        st.markdown(
-            '<div class="section-title">Your Selected Movie</div>',
-            unsafe_allow_html=True,
+    # Always display selected movie
+    st.markdown(
+        '<div class="section-title">Your Selected Movie</div>',
+        unsafe_allow_html=True,
+    )
+
+    poster_col, details_col, trailer_col = st.columns(
+        [1, 1.8, 2.2],
+        gap="large",
+    )
+
+    with poster_col:
+        poster = get_poster_path(movie)
+
+        if poster:
+            st.image(poster, use_container_width=True)
+        else:
+            st.info("Poster unavailable")
+
+    with details_col:
+        st.markdown(f"### {details['title']}")
+
+        release = str(details["release_date"] or "")
+        year = release[:4] if release else "Unknown"
+
+        rating = details["rating"]
+        try:
+            rating = f"{float(rating):.1f}/10"
+        except (TypeError, ValueError):
+            rating = "Not available"
+
+        st.markdown(f"**Release year:** {year}")
+        st.markdown(f"**Rating:** ⭐ {rating}")
+
+        if details["genres"]:
+            st.markdown(f"**Genres:** {details['genres']}")
+
+        st.write(
+            details["overview"]
+            if details["overview"]
+            else "No description available."
         )
 
-        poster_col, details_col, trailer_col = st.columns(
-            [1, 1.8, 2.2],
-            gap="large",
-        )
+        st.divider()
 
-        with poster_col:
-            poster = get_poster_path(movie)
+        if st.button(
+            "▶ Watch Now",
+            key="watch_selected_movie",
+            use_container_width=True,
+        ):
+            st.session_state.current_page = "Watch"
+            st.rerun()
 
-            if poster:
-                st.image(poster, use_container_width=True)
-            else:
-                st.info("Poster unavailable")
+    with trailer_col:
+        st.markdown("### 🎬 Watch Trailer")
 
-        with details_col:
-            st.markdown(f"### {details['title']}")
+        if trailer_url:
+            st.video(trailer_url)
+        else:
+            st.info("Trailer unavailable for this title.")
 
-            release = str(details["release_date"] or "")
-            year = release[:4] if release else "Unknown"
 
-            rating = details["rating"]
-            try:
-                rating = f"{float(rating):.1f}/10"
-            except (TypeError, ValueError):
-                rating = "Not available"
-
-            st.markdown(f"**Release year:** {year}")
-            st.markdown(f"**Rating:** ⭐ {rating}")
-
-            if details["genres"]:
-                st.markdown(f"**Genres:** {details['genres']}")
-
-            st.write(
-                details["overview"]
-                if details["overview"]
-                else "No description available."
-            )
-
-        with trailer_col:
-            st.markdown("### 🎬 Watch Trailer")
-
-            if trailer_url:
-                st.video(trailer_url)
-            else:
-                st.info("Trailer unavailable for this movie.")
 
 if st.session_state.recommendations is not None:
     recs = st.session_state.recommendations
 
     recommendation_heading = (
-    f"✨ Movies for your {st.session_state.selected_mood} mood"
-    if st.session_state.get("selected_mood")
-    else "✨ Recommended For You"
-)
+        f"✨ Movies for your {st.session_state.selected_mood} mood"
+        if st.session_state.get("selected_mood")
+        else "✨ Recommended For You"
+    )
 
     st.markdown(
         f'<div class="section-title">{recommendation_heading}</div>',
@@ -626,19 +710,46 @@ if st.session_state.recommendations is not None:
                     "Explore Movie",
                     key=f"explore_{index}_{movie['title']}",
                 ):
-                    st.session_state.selected_movie = movie["title"]
-
                     try:
-                        st.session_state.recommendations = recommend(
+                        results = search_movies(
                             movie["title"],
-                            bundle,
-                            n_recommendations=8,
+                            limit=20,
                         )
 
-                        st.session_state.scroll_to_top = True
+                        selected_item = next(
+                            (
+                                item for item in results
+                                if item.get("title", "").casefold()
+                                == movie["title"].casefold()
+                                and item.get("media_type") == "movie"
+                            ),
+                            None,
+                        )
+
+                        if selected_item:
+                            st.session_state.selected_catalogue_item = (
+                                selected_item
+                            )
+                            st.session_state.selected_movie = (
+                                selected_item["title"]
+                            )
+
+                            st.session_state.recommendations = recommend(
+                                movie["title"],
+                                bundle,
+                                n_recommendations=8,
+                            )
+
+                            st.session_state.selected_mood = None
+                            st.session_state.scroll_to_top = True
+
+                        else:
+                            st.warning(
+                                "Movie not found in global catalogue."
+                            )
 
                     except Exception as error:
-                        st.error(str(error))
+                        st.error(f"Explore error: {error}")
 
                     st.rerun()
 

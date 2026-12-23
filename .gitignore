@@ -1,16 +1,40 @@
+# Python
 .venv/
 __pycache__/
 *.py[cod]
+.pytest_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
 .streamlit/secrets.toml
+
+# Model artifacts
 artifacts/*.pkl
-# Large and unnecessary datasets
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# External datasets and generated data
+data/external/
+data/staging/
+data/backups/
+data/automation_reports/
+data/import_reports/
+
+# Generated catalogue and datasets
+data/*.csv
 data/*.parquet
+data/*.json
+
+# Other unnecessary files
 data/*.pdf
 data/*.pbix
 data/*.gif
 data/*.exe
-data/external/
-data/*preview*.csv
 
 # Temporary files
 app/app_backup.py
